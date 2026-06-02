@@ -9,8 +9,8 @@ import { createClient } from '@supabase/supabase-js';
 // Load environment variables
 dotenv.config();
 
-const app = express();
-const PORT = 3000;
+export const app = express();
+const PORT = Number(process.env.PORT) || 3000;
 
 // Enable JSON bodies
 app.use(express.json());
@@ -26,7 +26,11 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 // Ensure database directory exists
 if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch (err) {
+    console.warn('Could not create data directory on read-only system:', err);
+  }
 }
 
 // Initial/Seeder database definitions
@@ -65,8 +69,22 @@ const INITIAL_DB = {
 
 // Help helper to get database
 function getDB() {
+  const TMP_FILE = path.join('/tmp', 'db.json');
+  
+  // Try reading from /tmp first to preserve any in-memory/ephemeral updates
+  if (fs.existsSync(TMP_FILE)) {
+    try {
+      const data = fs.readFileSync(TMP_FILE, 'utf8');
+      return JSON.parse(data);
+    } catch (e) {}
+  }
+
   if (!fs.existsSync(DB_FILE)) {
-    fs.writeFileSync(DB_FILE, JSON.stringify(INITIAL_DB, null, 2));
+    try {
+      fs.writeFileSync(DB_FILE, JSON.stringify(INITIAL_DB, null, 2));
+    } catch (err) {
+      console.warn('Cannot write initial DB on read-only system:', err);
+    }
     return INITIAL_DB;
   }
   try {
@@ -80,7 +98,17 @@ function getDB() {
 
 // Help helper to write database
 function saveDB(data: any) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    console.warn('Writing to local DB failed, trying fallback to /tmp/db.json:', err);
+    try {
+      const TMP_FILE = path.join('/tmp', 'db.json');
+      fs.writeFileSync(TMP_FILE, JSON.stringify(data, null, 2));
+    } catch (tmpErr) {
+      console.error('Failed to write to fallback /tmp/db.json:', tmpErr);
+    }
+  }
 }
 
 // Ensure pre-seeded data loading
@@ -228,7 +256,9 @@ app.post('/api/auth/login', async (req, res) => {
     
     if (mockValid) {
       profile = await syncProfileWithSupabase(profile);
-      const token = 'session_' + Math.random().toString(36).substring(2) + Date.now();
+      // Statelessly encode the session data into the token itself so it works on stateless serverless (Vercel)
+      const tokenPayload = `${profile.id}:${profile.email}:${profile.role}:${profile.full_name || ''}`;
+      const token = 'session_' + Buffer.from(tokenPayload).toString('base64');
       currentSessions.set(token, profile);
       return res.json({ token, user: profile });
     }
@@ -258,7 +288,9 @@ app.post('/api/auth/register', async (req, res) => {
 
   newProfile = await syncProfileWithSupabase(newProfile);
 
-  const token = 'session_' + Math.random().toString(36).substring(2) + Date.now();
+  // Statelessly encode the session data into the token itself
+  const tokenPayload = `${newProfile.id}:${newProfile.email}:${newProfile.role}:${newProfile.full_name || ''}`;
+  const token = 'session_' + Buffer.from(tokenPayload).toString('base64');
   currentSessions.set(token, newProfile);
   
   res.json({ token, user: newProfile });
@@ -268,7 +300,35 @@ app.get('/api/auth/me', (req, res) => {
   const authHeader = req.headers.authorization;
   if (!authHeader) return res.status(401).json({ error: 'No authorization header supplied' });
   const token = authHeader.replace('Bearer ', '');
-  const user = currentSessions.get(token);
+  
+  let user = currentSessions.get(token);
+  
+  // If the in-memory map has been reset by a Vercel serverless scale/recycle event, decode the token statelessly!
+  if (!user && token.startsWith('session_')) {
+    try {
+      const base64Part = token.substring(8);
+      const decoded = Buffer.from(base64Part, 'base64').toString('utf8');
+      const [id, email, role, full_name] = decoded.split(':');
+      if (id && email) {
+        const db = getDB();
+        let freshUser = db.profiles.find((p: any) => p.id === id || p.email.toLowerCase() === email.toLowerCase());
+        if (!freshUser) {
+          freshUser = {
+            id,
+            email,
+            role: role || 'guru',
+            full_name: full_name || 'Guru Anggota'
+          };
+        }
+        user = freshUser;
+        // Warm the cache for subsequent requests in the same container instance
+        currentSessions.set(token, user);
+      }
+    } catch (err) {
+      console.warn('Stateless session decoding failed:', err);
+    }
+  }
+
   if (user) {
     // Return fresh state from DB
     const db = getDB();
@@ -1370,7 +1430,23 @@ ATURAN KOMUNIKASI:
 });
 
 // Settings APIs
-app.get('/api/settings', (req, res) => {
+app.get('/api/settings', async (req, res) => {
+  try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('settings')
+        .select('*')
+        .eq('id', 'global')
+        .maybeSingle();
+      
+      if (!error && data) {
+        return res.json({ shu_percentage: Number(data.shu_percentage) });
+      }
+    }
+  } catch (err) {
+    console.warn('Supabase settings query error, falling back locally:', err);
+  }
+
   const db = getDB();
   if (!db.settings) {
     db.settings = { shu_percentage: 10 };
@@ -1379,17 +1455,34 @@ app.get('/api/settings', (req, res) => {
   res.json(db.settings);
 });
 
-app.put('/api/settings', (req, res) => {
+app.put('/api/settings', async (req, res) => {
   const db = getDB();
   const { shu_percentage } = req.body;
+  const newPercent = shu_percentage !== undefined ? Number(shu_percentage) : 10;
+
+  let supabaseSuccess = false;
+  try {
+    if (supabase) {
+      const { error } = await supabase
+        .from('settings')
+        .upsert({ id: 'global', shu_percentage: newPercent }, { onConflict: 'id' });
+      
+      if (!error) {
+        supabaseSuccess = true;
+      } else {
+        console.warn('Supabase settings upsert error:', error.message);
+      }
+    }
+  } catch (err: any) {
+    console.warn('Supabase settings upsert failed:', err.message);
+  }
+
   if (!db.settings) {
     db.settings = { shu_percentage: 10 };
   }
-  if (shu_percentage !== undefined) {
-    db.settings.shu_percentage = Number(shu_percentage);
-  }
+  db.settings.shu_percentage = newPercent;
   saveDB(db);
-  res.json(db.settings);
+  res.json({ ...db.settings, synced_to_supabase: supabaseSuccess });
 });
 
 // ==========================================
@@ -1433,4 +1526,8 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
