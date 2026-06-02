@@ -1,0 +1,8 @@
+{
+  "name": "Koperasi Sekolah",
+  "description": "Aplikasi Koperasi Konsumen Sekolah Fullstack Modern dengan 3 Role Utama (Admin, Bendahara, Guru) dan terintegrasi Asisten AI Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

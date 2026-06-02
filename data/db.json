@@ -1,0 +1,84 @@
+{
+  "profiles": [
+    {
+      "id": "edec44eb-cf20-477a-884a-ecebfb9eddc0",
+      "full_name": "Administrator Koperasi",
+      "email": "admin@gmail.com",
+      "role": "admin",
+      "created_at": "2026-05-03T11:40:12.763Z"
+    },
+    {
+      "id": "3c99f933-74a5-4b3f-b195-2fe9b0e27b26",
+      "full_name": "Bendahara",
+      "email": "bendahara@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-08T11:40:12.763Z"
+    },
+    {
+      "id": "guru-id-333",
+      "full_name": "Guru Anggota",
+      "email": "guru@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-13T11:40:12.763Z"
+    },
+    {
+      "id": "710946ff-bacf-4214-a09b-7130b2ad8e86",
+      "full_name": "Kusnadi, M.Kom.",
+      "email": "kusnadi@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-28T11:40:37.533622+00:00"
+    },
+    {
+      "id": "70e59d54-6cba-4c1a-9954-858d4e58168e",
+      "full_name": "Preh Sriyanto, S.Pd",
+      "email": "preh@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-28T11:41:15.314302+00:00"
+    },
+    {
+      "id": "0ee13767-7ce4-4d1e-be21-abe32b39ad5b",
+      "full_name": "Eka Wahyudi, S.Pd",
+      "email": "eka@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-28T07:58:10.952159+00:00"
+    },
+    {
+      "id": "c105608f-58c1-46b0-96b1-9b569debbf34",
+      "full_name": "Ono Sasmita Jaya, M.Pd.",
+      "email": "ono@gmail.com",
+      "role": "guru",
+      "created_at": "2026-05-28T11:42:22.641026+00:00"
+    },
+    {
+      "id": "17bd00f6-72bc-45c7-8834-4a2e1d42795e",
+      "full_name": "Asep Ahmad F, S.Pd.",
+      "email": "asep@gmail.com",
+      "role": "bendahara",
+      "created_at": "2026-05-28T11:34:01.014014+00:00"
+    }
+  ],
+  "categories": [],
+  "products": [],
+  "transactions": [],
+  "transaction_items": [],
+  "finance_records": [
+    {
+      "id": "fin-9yc2e370swv",
+      "type": "masuk",
+      "amount": 195000,
+      "description": "Setoran Simpanan: gabut aja",
+      "created_by": "70e59d54-6cba-4c1a-9954-858d4e58168e",
+      "created_at": "2026-06-02T12:04:34.706Z"
+    }
+  ],
+  "investments": [
+    {
+      "id": "inv-34wdulcfd17",
+      "user_id": "70e59d54-6cba-4c1a-9954-858d4e58168e",
+      "amount": 195000,
+      "description": "gabut aja",
+      "created_at": "2026-06-02T12:04:34.706Z"
+    }
+  ],
+  "loans": []
+}
